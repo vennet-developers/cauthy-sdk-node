@@ -100,6 +100,36 @@ describe('a key whose client is not the one people sign in with', () => {
   })
 })
 
+describe('invitations sent by the application acting on its own', () => {
+  it('name the sign-in client, whose addresses the page is on, not the key\'s system client', async () => {
+    const fake = new FakeCauthy()
+    fake.signInClients.set(SERVICE, SIGN_IN)
+    vi.stubEnv('CAUTHY_KEY', await fake.issueKey(fake.issuer, { clientId: SERVICE }))
+    const seen: { path: string; headers: Headers; body: Record<string, unknown> }[] = []
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const url = new URL(String(input))
+      if (url.pathname.startsWith('/v1/organizations/') || url.pathname.startsWith('/v1/users')) {
+        seen.push({ path: url.pathname, headers: new Headers(init?.headers), body: JSON.parse(String(init?.body ?? '{}')) })
+        const invitation = { url: 'https://app.example.com/accept-invite?token=t', expires_at: '2026-12-04T00:00:00Z' }
+        if (url.pathname.startsWith('/v1/users')) return new Response(JSON.stringify({ data: { id: 'u9', email: 'dora@acme.com', invitation } }), { status: 201 })
+        return new Response(JSON.stringify({ data: { user_id: 'u9', email: 'dora@acme.com', name: '', status: 'active', role: 'reader', invited: true, invitation } }), { status: 201 })
+      }
+      return fake.fetch(input, init)
+    }
+    const auth = createCauthy({ fetch, baseURL: 'https://app.example.com', pages: { acceptInvite: '/accept-invite' } })
+    await auth.system.members.add('o1', { email: 'dora@acme.com', role: 'reader', deliver: false })
+    await auth.system.invite({ email: 'dora@acme.com', deliver: false })
+    await auth.system.invitations.link('u9')
+    await auth.system.invitations.resend('u9')
+    expect(seen).toHaveLength(4)
+    for (const a of seen) {
+      expect(a.headers.get('x-cauthy-link-to')).toBe('https://app.example.com/accept-invite')
+      expect(a.headers.get('x-cauthy-client-id')).toBe(SIGN_IN)
+      expect(a.body.client_id).toBe(SIGN_IN)
+    }
+  })
+})
+
 describe('a key whose client is the one people sign in with', () => {
   it('is unchanged: everything goes as the key\'s client, with the assertion', async () => {
     const { fake, auth, keyClient } = await app()

@@ -358,7 +358,9 @@ export function createCauthy(given: CauthyOptions = {}): Cauthy {
   const acceptInviteUrl = baseURL && pages.acceptInvite ? `${withoutTrailingSlashes(baseURL)}${pages.acceptInvite}` : undefined
   const ownSystem = createSystem({ issuer, clientId, clientSecret, key: given.systemKey, system: system || undefined, acceptInviteUrl, fetch: given.fetch, timeoutMs: systemTimeout,
     // On CAUTHY_KEY the key proves the key's own client.
-    ...(fromKey ? { signer: { clientId, signer: fromKey.signer }, currentSystem: () => identity?.current()?.system ?? '' } : {}) })
+    ...(fromKey ? { signer: { clientId, signer: fromKey.signer }, currentSystem: () => identity?.current()?.system ?? '',
+      // The key may be a system client's; invitations name the client people sign in through.
+      signInClientId: () => signInClient() } : {}) })
 
   // Who the application is, on CAUTHY_KEY: asked of Cauthy now, awaited by
   // the first request (and by auth.ready()), revalidated every five minutes.

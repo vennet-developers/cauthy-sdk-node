@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1
+
+### Fixed
+
+- **Invitations open the application's page on a key held by a system client.** On `CAUTHY_KEY`, when the key's client is not the one people sign in with (`sign_in_client_id`), `auth.system.members.add`, `auth.system.invite` and `auth.system.invitations` named the key's system client. That client has none of the application's addresses, so Cauthy refused the application's page and the link (mailed or answered with `deliver: false`) opened Cauthy's own. They now name the sign-in client, the same one the screens use.
+
 ## 1.4.0
 
 ### Added

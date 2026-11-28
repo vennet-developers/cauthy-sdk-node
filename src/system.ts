@@ -63,6 +63,12 @@ export interface SystemOptions {
   signer?: { clientId: string; signer: Promise<Signer> }
   /** The system `check` asks about when it is known only later (CAUTHY_KEY: from Cauthy's answer). */
   currentSystem?: () => string
+  /**
+   * The client people sign in through, when it is not `clientId` (CAUTHY_KEY
+   * on a system client). The invitations name it: its registered addresses
+   * are where `acceptInviteUrl` may point, and accepting leads back to it.
+   */
+  signInClientId?: () => string | Promise<string>
   fetch?: typeof fetch
   /** How long a call to Cauthy may take before it fails with `503 unavailable`, in milliseconds. Default: 2000. */
   timeoutMs?: number
@@ -268,8 +274,9 @@ export function createSystem(given: SystemOptions = {}): CauthySystem {
   const acceptInviteUrl = given.acceptInviteUrl ?? env('CAUTHY_ACCEPT_INVITE_URL') ?? ''
   // What a call that sends an invitation says of the page it opens: the
   // application names itself, and the page, the same as its own screens do.
-  const inviteHeaders: Record<string, string> = /^https?:\/\//.test(acceptInviteUrl)
-    ? { 'x-cauthy-client-id': clientId, 'x-cauthy-link-to': acceptInviteUrl }
+  const inviteClient = async (): Promise<string> => (given.signInClientId ? await given.signInClientId() : '') || clientId
+  const inviteHeaders = async (client: string): Promise<Record<string, string>> => /^https?:\/\//.test(acceptInviteUrl)
+    ? { 'x-cauthy-client-id': client, 'x-cauthy-link-to': acceptInviteUrl }
     : {}
   const timeoutMs = given.timeoutMs ?? 2000
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new CauthyConfigError('timeoutMs must be a positive number of milliseconds')
@@ -397,9 +404,10 @@ export function createSystem(given: SystemOptions = {}): CauthySystem {
         return (await data<MemberWire[]>('GET', `/v1/organizations/${id(orgId)}/members`)).map(toMember)
       },
       async add(orgId, m) {
+        const client = await inviteClient()
         return toMember(await data<MemberWire>('POST', `/v1/organizations/${id(orgId)}/members`,
-          { role: m.role, user_id: m.userId, email: m.email, name: m.name, locale: m.locale, client_id: clientId, only_new: m.onlyNew !== false,
-            ...(m.deliver === false ? { deliver: false } : {}) }, inviteHeaders))
+          { role: m.role, user_id: m.userId, email: m.email, name: m.name, locale: m.locale, client_id: client, only_new: m.onlyNew !== false,
+            ...(m.deliver === false ? { deliver: false } : {}) }, await inviteHeaders(client)))
       },
       async setRole(orgId, userId, role) {
         return toMember(await data<MemberWire>('PUT', `/v1/organizations/${id(orgId)}/members/${id(userId)}`, { role }))
@@ -410,19 +418,22 @@ export function createSystem(given: SystemOptions = {}): CauthySystem {
     },
     async invite({ deliver, ...person }) {
       // The invitation leads back to this application once it is accepted.
+      const client = await inviteClient()
       const u = await data<{ id: string; email: string; invitation?: InvitationWire }>('POST', '/v1/users',
-        { ...person, client_id: clientId, ...(deliver === false ? { deliver: false } : {}) }, inviteHeaders)
+        { ...person, client_id: client, ...(deliver === false ? { deliver: false } : {}) }, await inviteHeaders(client))
       return { id: u.id, email: u.email, ...(u.invitation ? { invitation: toInvitation(u.invitation) } : {}) }
     },
     invitations: {
       async link(userId, options = {}) {
+        const client = await inviteClient()
         const u = await data<{ invitation?: InvitationWire }>('POST', `/v1/users/${id(userId)}/invite`,
-          { locale: options.locale, client_id: clientId, deliver: false }, inviteHeaders)
+          { locale: options.locale, client_id: client, deliver: false }, await inviteHeaders(client))
         if (!u.invitation) throw new CauthyApiError(502, 'no_invitation_link', 'Cauthy answered no invitation link: it may predate deliver: false')
         return toInvitation(u.invitation)
       },
       async resend(userId, options = {}) {
-        await data('POST', `/v1/users/${id(userId)}/invite`, { locale: options.locale, client_id: clientId }, inviteHeaders)
+        const client = await inviteClient()
+        await data('POST', `/v1/users/${id(userId)}/invite`, { locale: options.locale, client_id: client }, await inviteHeaders(client))
       },
     },
     theme: {
