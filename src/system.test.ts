@@ -40,7 +40,10 @@ function fakeCauthy() {
     if (url.pathname === '/v1/organizations/o1/members' && init?.method === 'POST' && body.user_id === 'u1' && body.only_new) {
       return reply(409, { errors: [{ code: 'member_exists', message: 'that person is already a member of the organization' }] })
     }
-    if (url.pathname === '/v1/organizations/o1/members' && init?.method === 'POST') return reply(201, { data: { ...member, email: body.email ?? member.email, invited: body.email !== undefined } })
+    const link = { url: 'https://app.acme.test/accept-invite?token=t1', expires_at: '2026-12-04T12:00:00Z' }
+    if (url.pathname === '/v1/organizations/o1/members' && init?.method === 'POST') return reply(201, { data: { ...member, email: body.email ?? member.email, invited: body.email !== undefined,
+      ...(body.deliver === false && body.email ? { invitation: link } : {}) } })
+    if (url.pathname === '/v1/users/u9/invite') return reply(200, { data: { id: 'u9', email: 'bea@acme.com', ...(body.deliver === false ? { invitation: link } : {}) } })
     if (url.pathname === '/v1/organizations/o1/members') return reply(200, { data: [member], total_count: 1 })
     if (url.pathname.endsWith('/theme') && (init?.method ?? 'GET') === 'GET') return reply(200, { data: { primary: '#3d5afe', button_radius: 6, fonts: [{ family: 'DM Sans', url: 'https://app.test/f.woff2', weight: '600' }] } })
     if (url.pathname.endsWith('/theme')) return reply(init?.method === 'DELETE' ? 200 : 200, { data: body ?? {} })
@@ -51,7 +54,7 @@ function fakeCauthy() {
         ? { allowed: true, reason: 'allowed by an exception: invoices:approve', rule: { source: 'exception', kind: '*', resource: 'invoices', action: 'approve', effect: 'allow' } }
         : { allowed: false, reason: 'not a member of the organization' } })
     }
-    if (url.pathname === '/v1/users' && init?.method === 'POST') return reply(201, { data: { id: 'u9', email: body.email, status: 'pending' } })
+    if (url.pathname === '/v1/users' && init?.method === 'POST') return reply(201, { data: { id: 'u9', email: body.email, status: 'pending', ...(body.deliver === false ? { invitation: link } : {}) } })
     return reply(403, { errors: [{ code: 'outside_system_scope', message: 'a system\'s own token works only on its organizations' }] })
   }
   return { state, fetch }
@@ -86,6 +89,24 @@ describe('the application acting on its own', () => {
     expect((await system.members.add('o1', { role: 'reader', email: 'new@acme.com' })).invited).toBe(true)
     expect(state.calls.at(-1)?.body).toEqual({ role: 'reader', email: 'new@acme.com', client_id: 'client_ledger', only_new: true })
     expect((await system.members.add('o1', { role: 'owner', userId: 'u1', onlyNew: false })).invited).toBe(false)
+  })
+
+  it('answers the invitation\'s link instead of Cauthy mailing it, when asked', async () => {
+    const { state, fetch } = fakeCauthy()
+    const system = createSystem({ issuer: ISSUER, clientId: 'client_ledger', clientSecret: 's3cret', fetch })
+    const link = { url: 'https://app.acme.test/accept-invite?token=t1', expiresAt: '2026-12-04T12:00:00Z' }
+
+    expect(await system.invite({ email: 'bea@acme.com', name: 'Bea', deliver: false })).toEqual({ id: 'u9', email: 'bea@acme.com', invitation: link })
+    expect(state.calls.at(-1)?.body).toEqual({ email: 'bea@acme.com', name: 'Bea', client_id: 'client_ledger', deliver: false })
+
+    const added = await system.members.add('o1', { role: 'partner', email: 'new@acme.com', onlyNew: false, deliver: false })
+    expect(added).toMatchObject({ invited: true, invitation: link })
+    expect(state.calls.at(-1)?.body).toMatchObject({ email: 'new@acme.com', only_new: false, deliver: false })
+
+    expect(await system.invitations.link('u9', { locale: 'es' })).toEqual(link)
+    expect(state.calls.at(-1)).toMatchObject({ method: 'POST', path: '/v1/users/u9/invite', body: { locale: 'es', client_id: 'client_ledger', deliver: false } })
+    await system.invitations.resend('u9')
+    expect(state.calls.at(-1)?.body).toEqual({ client_id: 'client_ledger' })
   })
 
   it('adds and nothing else: a member already there keeps their role unless asked', async () => {

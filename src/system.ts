@@ -105,6 +105,32 @@ export interface OrganizationMember {
   role: string
   /** True when the address had no account: one was made and invited. */
   invited?: boolean
+  /** The invitation's link, with `deliver: false` when an account was made: the application mails it. */
+  invitation?: InvitationLink
+}
+
+/**
+ * The link that makes an invited account the person's, as Cauthy's mail
+ * would have carried it: the application's page for accepting invitations
+ * (`acceptInviteUrl`) with its token, else Cauthy's own page. Single use, and
+ * the latest one only: issuing or mailing another spends it. It is a
+ * credential: keep it out of logs.
+ */
+export interface InvitationLink {
+  url: string
+  /** When it stops working (ISO 8601, UTC): seven days after it was issued. */
+  expiresAt: string
+}
+
+/** How an invitation reaches the person. */
+export interface InvitationDelivery {
+  /** The language of Cauthy's mail and pages (`en`, `es`). */
+  locale?: string
+  /**
+   * `false`: Cauthy mails nothing and answers the link (`invitation`), for the
+   * application to send itself. Default: `true`, Cauthy mails it.
+   */
+  deliver?: boolean
 }
 
 /** Who to add: an account by its id, or anybody by their address (invited when new). */
@@ -112,6 +138,8 @@ export type NewMember = {
   role: string
   name?: string
   locale?: string
+  /** `false`: a person invited (new) is not mailed; the link comes back as `invitation`. */
+  deliver?: boolean
   /**
    * Adds and nothing else (the default): a person who already belongs keeps
    * their role, and the call throws `CauthyApiError` with code
@@ -141,8 +169,22 @@ export interface CauthySystem {
     setRole(organizationId: string, userId: string, role: string): Promise<OrganizationMember>
     remove(organizationId: string, userId: string): Promise<void>
   }
-  /** Invites a person who has no account yet; answers the account made for them. */
-  invite(person: { email: string; name?: string; locale?: string }): Promise<{ id: string; email: string }>
+  /**
+   * Invites a person who has no account yet; answers the account made for
+   * them, and with `deliver: false` the link to send them (`invitation`).
+   */
+  invite(person: { email: string; name?: string } & InvitationDelivery): Promise<{ id: string; email: string; invitation?: InvitationLink }>
+  /** The invitation of an account that has no password yet. */
+  invitations: {
+    /**
+     * A fresh link, mailed by nobody: the application sends it. The link
+     * issued or mailed before stops working. Throws `already_active` (409)
+     * for an account that has a password.
+     */
+    link(userId: string, options?: { locale?: string }): Promise<InvitationLink>
+    /** Cauthy mails the invitation again; the link before stops working. */
+    resend(userId: string, options?: { locale?: string }): Promise<void>
+  }
   /**
    * How the application looks on Cauthy's pages, read. It is decided in
    * Cauthy's dashboard, by a person: an application never changes it.
@@ -187,10 +229,17 @@ function toOrganization(o: OrgWire): Organization {
     metadata: o.metadata ?? {}, members: o.members, createdAt: o.created_at, updatedAt: o.updated_at }
 }
 
-interface MemberWire { user_id: string; email: string; name: string; status: string; role: string; invited?: boolean }
+interface InvitationWire { url: string; expires_at: string }
+
+function toInvitation(i: InvitationWire): InvitationLink {
+  return { url: i.url, expiresAt: i.expires_at }
+}
+
+interface MemberWire { user_id: string; email: string; name: string; status: string; role: string; invited?: boolean; invitation?: InvitationWire }
 
 function toMember(m: MemberWire): OrganizationMember {
-  return { userId: m.user_id, email: m.email, name: m.name, status: m.status, role: m.role, ...(m.invited === undefined ? {} : { invited: m.invited }) }
+  return { userId: m.user_id, email: m.email, name: m.name, status: m.status, role: m.role, ...(m.invited === undefined ? {} : { invited: m.invited }),
+    ...(m.invitation ? { invitation: toInvitation(m.invitation) } : {}) }
 }
 
 function asJwk(k: SystemKey): JWK | undefined {
@@ -344,7 +393,8 @@ export function createSystem(given: SystemOptions = {}): CauthySystem {
       },
       async add(orgId, m) {
         return toMember(await data<MemberWire>('POST', `/v1/organizations/${id(orgId)}/members`,
-          { role: m.role, user_id: m.userId, email: m.email, name: m.name, locale: m.locale, client_id: clientId, only_new: m.onlyNew !== false }, inviteHeaders))
+          { role: m.role, user_id: m.userId, email: m.email, name: m.name, locale: m.locale, client_id: clientId, only_new: m.onlyNew !== false,
+            ...(m.deliver === false ? { deliver: false } : {}) }, inviteHeaders))
       },
       async setRole(orgId, userId, role) {
         return toMember(await data<MemberWire>('PUT', `/v1/organizations/${id(orgId)}/members/${id(userId)}`, { role }))
@@ -353,10 +403,22 @@ export function createSystem(given: SystemOptions = {}): CauthySystem {
         await call('DELETE', `/v1/organizations/${id(orgId)}/members/${id(userId)}`)
       },
     },
-    async invite(person) {
+    async invite({ deliver, ...person }) {
       // The invitation leads back to this application once it is accepted.
-      const u = await data<{ id: string; email: string }>('POST', '/v1/users', { ...person, client_id: clientId }, inviteHeaders)
-      return { id: u.id, email: u.email }
+      const u = await data<{ id: string; email: string; invitation?: InvitationWire }>('POST', '/v1/users',
+        { ...person, client_id: clientId, ...(deliver === false ? { deliver: false } : {}) }, inviteHeaders)
+      return { id: u.id, email: u.email, ...(u.invitation ? { invitation: toInvitation(u.invitation) } : {}) }
+    },
+    invitations: {
+      async link(userId, options = {}) {
+        const u = await data<{ invitation?: InvitationWire }>('POST', `/v1/users/${id(userId)}/invite`,
+          { locale: options.locale, client_id: clientId, deliver: false }, inviteHeaders)
+        if (!u.invitation) throw new CauthyApiError(502, 'no_invitation_link', 'Cauthy answered no invitation link: it may predate deliver: false')
+        return toInvitation(u.invitation)
+      },
+      async resend(userId, options = {}) {
+        await data('POST', `/v1/users/${id(userId)}/invite`, { locale: options.locale, client_id: clientId }, inviteHeaders)
+      },
     },
     theme: {
       async get(of = clientId) {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+
+### Added
+
+- **Invitations the application mails itself**: `deliver: false` on `auth.system.members.add` and `auth.system.invite` makes Cauthy mail nothing and answer the link as `invitation: { url, expiresAt }` (when an account was made). The link is the one Cauthy's mail would have carried: the application's accept-invitation page (`acceptInviteUrl` / `CAUTHY_ACCEPT_INVITE_URL`) with its token, single use, seven days. Needs a Cauthy that knows `deliver` (answers `deliver_needs_system` to anything but an application's own token).
+- **`auth.system.invitations`**: `link(userId)` issues a fresh link for an account that has no password yet, mailed by nobody; `resend(userId)` has Cauthy mail it again. Either way the link before stops working. Types `InvitationLink` and `InvitationDelivery` are exported.
+
 ## 1.3.1
 
 ### Removed

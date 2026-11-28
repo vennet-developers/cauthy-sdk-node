@@ -21,7 +21,7 @@ export {
 export { pushTheme, themeFromStackmyth, tokensFromStackmyth, type StackmythTokens, type CauthyTheme, type ImportedTheme, type PushThemeOptions, type StackmythThemeOptions, type ThemeFont, type ThemeTexts } from './theme'
 export { can, definePolicy, policySource, pullCatalog, pullPolicy, pushCatalog, pushPolicy, type AttributeType, type CatalogResource, type CheckOf, type Permitted, type PermissionOf, type Policy, type PolicyDefinition, type PolicyPermission, type PolicyRole, type PushPolicyOptions, type RoleOf, type SystemPolicy } from './permissions'
 export { memoryReplayStore, verifyWebhook, CauthyWebhookError, type CauthyEvent, type ReplayStore, type VerifyWebhookOptions } from './webhook'
-export { createSystem, CauthyApiError, type CauthySystem, type NewMember, type Organization, type OrganizationMember, type SystemKey, type SystemOptions } from './system'
+export { createSystem, CauthyApiError, type CauthySystem, type InvitationDelivery, type InvitationLink, type NewMember, type Organization, type OrganizationMember, type SystemKey, type SystemOptions } from './system'
 export { connectSystem, type ConnectOptions, type Connected } from './connect'
 export { MIN_PASSWORD, DEFAULT_PASSWORD_POLICY, checkCode, checkEmail, checkName, checkNewPassword, checkPassword, describePasswordPolicy, explainPasswordProblems, passwordPolicyOf, passwordProblems, type AuthField, type FieldProblem, type PasswordClass, type PasswordLocale, type PasswordPolicy, type PasswordReason } from './validate'
 export { verifyToken, createTokenVerifier, createVerifierFromEnv, remoteKeys, CauthyTokenError, CauthyUnavailableError, type TokenIdentity, type TokenRefusal, type VerifyTokenOptions } from './verify'
