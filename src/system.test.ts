@@ -44,7 +44,7 @@ function fakeCauthy() {
     if (url.pathname === '/v1/organizations/o1/members' && init?.method === 'POST') return reply(201, { data: { ...member, email: body.email ?? member.email, invited: body.email !== undefined,
       ...(body.deliver === false && body.email ? { invitation: link } : {}) } })
     if (url.pathname === '/v1/users/u9/invite') return reply(200, { data: { id: 'u9', email: 'bea@acme.com', ...(body.deliver === false ? { invitation: link } : {}) } })
-    if (url.pathname === '/v1/organizations/o1/members') return reply(200, { data: [member], total_count: 1 })
+    if (url.pathname === '/v1/organizations/o1/members') return reply(200, { data: [{ ...member, invited: false }, { ...member, user_id: 'u9', email: 'bea@acme.com', invited: true }], total_count: 2 })
     if (url.pathname.endsWith('/theme') && (init?.method ?? 'GET') === 'GET') return reply(200, { data: { primary: '#3d5afe', button_radius: 6, fonts: [{ family: 'DM Sans', url: 'https://app.test/f.woff2', weight: '600' }] } })
     if (url.pathname.endsWith('/theme')) return reply(init?.method === 'DELETE' ? 200 : 200, { data: body ?? {} })
     if (url.pathname === '/v1/systems/ledger/catalog') return reply(200, { data: { system: 'ledger', resources: body?.resources ?? [{ resource: 'invoices', description: '', actions: ['read'], attributes: { amount: 'number' } }] } })
@@ -72,7 +72,8 @@ describe('the application acting on its own', () => {
     expect(state.calls[0].path).toBe('/v1/organizations?status=active&limit=10')
     expect(a).toEqual({ total: 1, items: [{ id: 'o1', system: 'ledger', name: 'Acme', kind: 'business', externalId: 'b-1', status: 'active',
       metadata: { nit: '900' }, members: 2, createdAt: '2026-10-12T12:00:00Z', updatedAt: '2026-10-12T12:00:00Z' }] })
-    expect(b).toEqual([{ userId: 'u1', email: 'ana@acme.com', name: 'Ana', status: 'active', role: 'owner' }])
+    expect(b).toEqual([{ userId: 'u1', email: 'ana@acme.com', name: 'Ana', status: 'active', role: 'owner', invited: false },
+      { userId: 'u9', email: 'bea@acme.com', name: 'Ana', status: 'active', role: 'owner', invited: true }])
 
     const made = await system.organizations.create({ name: 'Casa', externalId: 'b-2' })
     expect(made.name).toBe('Casa')
@@ -139,7 +140,7 @@ describe('the application acting on its own', () => {
     state.expiresIn = 600
     await system.members.list('o1') // sys-3, kept
     state.revoked.add('Bearer sys-3')
-    expect(await system.members.list('o1')).toHaveLength(1)
+    expect(await system.members.list('o1')).toHaveLength(2)
     expect(state.calls.slice(-2).map((c) => c.auth)).toEqual(['Bearer sys-3', 'Bearer sys-4'])
   })
 

@@ -103,7 +103,12 @@ export interface OrganizationMember {
   /** The account's status: a disabled member is still listed. */
   status: string
   role: string
-  /** True when the address had no account: one was made and invited. */
+  /**
+   * From `members.list`: the invitation was sent and not yet accepted (the
+   * account has no password yet; `status` stays `active`), so
+   * `invitations.link` or `resend` applies. From `members.add`: the address
+   * had no account, and one was made and invited.
+   */
   invited?: boolean
   /** The invitation's link, with `deliver: false` when an account was made: the application mails it. */
   invitation?: InvitationLink
