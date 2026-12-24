@@ -1,0 +1,15 @@
+{
+  "gate": "block",
+  "parts": {
+    "web": {
+      "run": "npm run typecheck && npm test && npm run check:fixtures",
+      "paths": [
+        "*"
+      ]
+    }
+  },
+  "tools": [
+    "claude"
+  ],
+  "public": true
+}
