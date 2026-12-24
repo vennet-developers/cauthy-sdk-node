@@ -11,6 +11,7 @@
 // which is where an account disabled there, or signed out everywhere, stops
 // being signed in here — within minutes, with nothing to synchronise.
 
+import { isCloudflare } from './cloudflare'
 import { clearParts, readCookies, readParts, writeCookie, writeParts, type CookieAttributes } from './cookies'
 import { keyOf, seal, unsealAny, unsealIndexed } from './seal'
 import { checkResultOf, checkWire, organizationIdOf } from './permissions'
@@ -929,8 +930,14 @@ export function createCauthy(given: CauthyOptions = {}): Cauthy {
   // passes nothing on.
   // By default the address the last proxy wrote that is not the application's
   // own network: a platform may put its own hop (127.0.0.1, 10.x) after it.
-  const clientIp = given.clientIp ?? ((request: Request) =>
-    request.headers.get('x-forwarded-for')?.split(',').map(a => a.trim()).reverse().find(a => a !== '' && !ownNetwork(a)))
+  const lastHop = (request: Request) =>
+    request.headers.get('x-forwarded-for')?.split(',').map(a => a.trim()).reverse().find(a => a !== '' && !ownNetwork(a))
+  // Behind Cloudflare (`cloudflare: true`) that hop is Cloudflare's, which
+  // names the visitor; anybody else writing its header is not believed.
+  const clientIp = given.clientIp ?? (given.cloudflare !== true ? lastHop : (request: Request) => {
+    const hop = lastHop(request)
+    return hop !== undefined && isCloudflare(hop) ? request.headers.get('cf-connecting-ip')?.trim() || hop : hop
+  })
   let noProofUntil = 0
   async function passedOn(request: Request): Promise<Record<string, string>> {
     if (Date.now() < noProofUntil) return {}

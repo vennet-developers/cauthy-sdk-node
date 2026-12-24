@@ -648,7 +648,7 @@ describe('the browser\'s side', () => {
 // Every person reaches Cauthy from the application's server. The application
 // passes their address on, with the proof that it is a system of the workspace.
 describe('the address of the person signing in', () => {
-  function app(over: { system?: boolean; clientIp?: (r: Request) => string | undefined } = {}) {
+  function app(over: { system?: boolean; clientIp?: (r: Request) => string | undefined; cloudflare?: boolean } = {}) {
     const asked: Headers[] = []
     let tokensAsked = 0
     const fetch: typeof globalThis.fetch = async (input, init) => {
@@ -662,7 +662,7 @@ describe('the address of the person signing in', () => {
       asked.push(new Headers(init?.headers))
       return new Response(JSON.stringify({ errors: [{ code: 'invalid_credentials', message: 'no' }] }), { status: 401 })
     }
-    const auth = createCauthy({ issuer: 'https://cauthy.test', clientId: 'client_app', clientSecret: 'cs_x', secret: SECRET, tenant: 'acme', fetch, clientIp: over.clientIp })
+    const auth = createCauthy({ issuer: 'https://cauthy.test', clientId: 'client_app', clientSecret: 'cs_x', secret: SECRET, tenant: 'acme', fetch, clientIp: over.clientIp, cloudflare: over.cloudflare })
     const signIn = (headers: Record<string, string> = {}) =>
       auth.handler(new Request('https://app.test/api/auth/sign-in/email', {
         method: 'POST', headers: { 'x-cauthy-request': '1', 'content-type': 'application/json', origin: 'https://app.test', ...headers },
@@ -694,6 +694,28 @@ describe('the address of the person signing in', () => {
     const { asked, signIn } = app({ clientIp: (r) => r.headers.get('cf-connecting-ip') ?? undefined })
     await signIn({ 'cf-connecting-ip': '198.51.100.20', 'x-forwarded-for': '1.1.1.1' })
     expect(asked[0].get('x-cauthy-client-ip')).toBe('198.51.100.20')
+  })
+
+  // [last hop, what cf-connecting-ip says, passed on with the option, without it]
+  it.each([
+    ['172.68.10.4', '198.51.100.20', '198.51.100.20', '172.68.10.4'],
+    ['2a06:98c0:3600::103', '2001:db8::7', '2001:db8::7', '2a06:98c0:3600::103'],
+    ['172.68.10.4', '', '172.68.10.4', '172.68.10.4'],
+    // Not Cloudflare: whoever wrote the header is not believed.
+    ['203.0.113.4', '198.51.100.20', '203.0.113.4', '203.0.113.4'],
+    ['172.72.0.1', '198.51.100.20', '172.72.0.1', '172.72.0.1'],
+  ])('behind Cloudflare, only when the application says so (last hop %s)', async (hop, header, on, off) => {
+    for (const [cloudflare, want] of [[true, on], [undefined, off]] as const) {
+      const { asked, signIn } = app({ cloudflare })
+      await signIn({ 'x-forwarded-for': `6.6.6.6, ${hop}, 10.0.0.2`, ...(header ? { 'cf-connecting-ip': header } : {}) })
+      expect(asked[0].get('x-cauthy-client-ip')).toBe(want)
+    }
+  })
+
+  it('is what clientIp says, with cloudflare on too', async () => {
+    const { asked, signIn } = app({ cloudflare: true, clientIp: () => '198.51.100.77' })
+    await signIn({ 'x-forwarded-for': '172.68.10.4', 'cf-connecting-ip': '198.51.100.20' })
+    expect(asked[0].get('x-cauthy-client-ip')).toBe('198.51.100.77')
   })
 
   it('is not passed on when there is none, or when the application is no system', async () => {

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **`cloudflare: true`**, off by default: behind Cloudflare, the person's address is taken from `CF-Connecting-IP`, only when the last hop in `X-Forwarded-For` (what Express's `req.ip` and Fastify's `request.ip` say, in their adapters) is one of Cloudflare's. Turn it on only when the application cannot be reached around Cloudflare. `clientIp`, when given, still decides.
+
 ## 1.4.1
 
 ### Fixed

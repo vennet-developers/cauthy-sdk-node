@@ -98,6 +98,17 @@ export interface CauthyOptions {
    * the application wrote. With several proxies, or none, give your own.
    */
   clientIp?: (request: Request) => string | undefined
+  /**
+   * The application stands behind Cloudflare: when the last address in
+   * `X-Forwarded-For` is Cloudflare's, the person's is taken from
+   * `CF-Connecting-IP`. Default: false. Ignored when `clientIp` is given.
+   *
+   * Turn it on only when the application cannot be reached around Cloudflare (a
+   * Cloudflare Tunnel, or authenticated origin pulls with your own certificate).
+   * Cloudflare's addresses are shared by its customers: one of them can call your
+   * server's direct address from a Worker and write any visitor in that header.
+   */
+  cloudflare?: boolean
   /** `fetch` to reach Cauthy with. Default: the global one. */
   fetch?: typeof fetch
   /**
