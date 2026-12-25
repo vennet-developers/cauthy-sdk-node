@@ -860,6 +860,8 @@ export function createCauthy(given: CauthyOptions = {}): Cauthy {
     token: string
     provider?: string
     returnTo: string
+    /** `mfa` after an emailed code: the answer that signs in says `returnTo`, as the code's own does. */
+    tellReturnTo?: boolean
     /** The person asked to stay signed in: every call of the sign-in says so to Cauthy. */
     remember?: boolean
   }
@@ -1025,19 +1027,25 @@ export function createCauthy(given: CauthyOptions = {}): Cauthy {
   }
 
   /**
-   * Cauthy's answer to a sign-in with a password: the person is signed in, or
-   * the second step is asked for next. Then what proves the password was
-   * right stays here, sealed, and never reaches the page.
+   * Cauthy's answer to a sign-in with a password, a mailed link or its code:
+   * the person is signed in, or the second step is asked for next. Then what
+   * proves the first step stays here, sealed, and never reaches the page.
+   * `back`: where the step under way (an emailed code) goes after; that step
+   * is over, its cookie cleared or replaced by the second step's.
    */
-  async function loggedIn(request: Request, data: any, remember = false): Promise<Response> {
+  async function loggedIn(request: Request, data: any, remember = false, back?: string): Promise<Response> {
     if (data?.mfa_required === true) {
-      const step: Step = { kind: 'mfa', token: String(data.mfa_token ?? ''), returnTo: afterSignIn, ...(remember ? { remember } : {}) }
+      const step: Step = { kind: 'mfa', token: String(data.mfa_token ?? ''), returnTo: back ?? afterSignIn, ...(back === undefined ? {} : { tellReturnTo: true }), ...(remember ? { remember } : {}) }
       // By email: the account has no factor and a code was just mailed to it.
       const how = data.mfa_method === 'email' ? { method: 'email' } : {}
       return json({ status: 'mfa_required', ...how }, 200, new Headers({ 'set-cookie': writeCookie(stepCookie, await seal(step, (await flowKeys)[0]), attrs(request, STEP_SECONDS)) }))
     }
-    return signedIn(request, data)
+    return back === undefined ? signedIn(request, data) : signedIn(request, data, [writeCookie(stepCookie, '', attrs(request, 0))], { returnTo: back })
   }
+
+  /** The second step passed: signed in, the step over. */
+  const secondStepDone = (request: Request, data: any, step: Step) =>
+    signedIn(request, data, [writeCookie(stepCookie, '', attrs(request, 0))], step.tellReturnTo === true ? { returnTo: step.returnTo } : {})
 
   let lookCache: { until: number; look: Record<string, unknown> } | null = null
 
@@ -1421,7 +1429,7 @@ export function createCauthy(given: CauthyOptions = {}): Cauthy {
       if (step === null || step.kind !== 'mfa') return problem(400, 'step_expired', 'Sign in again: the code was asked for too long ago.')
       const res = await ask(request, 'POST', '/v1/auth/mfa/challenge', { mfa_token: step.token, code: String(b.code).trim() }, undefined, undefined, step.remember === true)
       if (res.error) return problem(res.status, res.error.code, res.error.message, 'code')
-      return signedIn(request, res.data, [writeCookie(stepCookie, '', attrs(request, 0))])
+      return secondStepDone(request, res.data, step)
     }
 
     // The second step by phone, while signing in: which ways the account has,
@@ -1439,7 +1447,7 @@ export function createCauthy(given: CauthyOptions = {}): Cauthy {
       }
       const res = await ask(request, 'POST', '/v1/auth/mfa/challenge', { mfa_token: step.token, push: true }, undefined, undefined, step.remember === true)
       if (res.error) return problem(res.status, res.error.code, res.error.message)
-      return signedIn(request, res.data, [writeCookie(stepCookie, '', attrs(request, 0))])
+      return secondStepDone(request, res.data, step)
     }
 
     if (route === '/sign-in/mfa/methods' || route === '/sign-in/mfa/send' || route === '/sign-in/mfa/email') {
@@ -1818,13 +1826,13 @@ export function createCauthy(given: CauthyOptions = {}): Cauthy {
       if (step === null || step.kind !== 'code') return problem(400, 'step_expired', 'Ask for a new link: this one was asked for too long ago.')
       const res = await ask(request, 'POST', '/v1/auth/magic-link/verify-code', { email: step.token, code: String(b.code).trim() }, undefined, undefined, step.remember === true)
       if (res.error) return problem(res.status, res.error.code, res.error.message, 'code')
-      return signedIn(request, res.data, [writeCookie(stepCookie, '', attrs(request, 0))], { returnTo: step.returnTo })
+      return loggedIn(request, res.data, step.remember === true, step.returnTo)
     }
     if (route === '/sign-in/magic-link/verify') {
       if (!isToken(b.token)) return badLink()
       const res = await ask(request, 'POST', '/v1/auth/magic-link/verify', { token: String(b.token) }, undefined, undefined, wants(b.remember))
       if (res.error) return problem(res.status, res.error.code, res.error.message)
-      return signedIn(request, res.data)
+      return loggedIn(request, res.data, wants(b.remember))
     }
     return null
   }

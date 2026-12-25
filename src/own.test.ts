@@ -185,9 +185,9 @@ function setup(over: { confirm?: boolean; company?: boolean; inviteOnly?: boolea
       case '/v1/auth/magic-link/request':
         return reply(202)
       case '/v1/auth/magic-link/verify-code':
-        return body.email === 'ana@acme.com' && body.code === '123456' ? reply(200, tokens()) : refuse(401, 'invalid_code', 'that code is not right, or it has expired')
+        return body.email === 'ana@acme.com' && body.code === '123456' ? reply(200, over.mfa ? { data: { mfa_required: true, mfa_token: 'mfa-secret-token' } } : over.mfaByEmail ? { data: { mfa_required: true, mfa_token: 'mfa-secret-token', mfa_method: 'email' } } : tokens()) : refuse(401, 'invalid_code', 'that code is not right, or it has expired')
       case '/v1/auth/magic-link/verify':
-        return body.token === 'link-token' ? reply(200, tokens()) : refuse(401, 'invalid_token', 'no')
+        return body.token === 'link-token' ? reply(200, over.mfa ? { data: { mfa_required: true, mfa_token: 'mfa-secret-token' } } : tokens()) : refuse(401, 'invalid_token', 'no')
       case '/v1/auth/social/providers':
         // Logos as Cauthy serves them: absolute, or its own path when it has no public address.
         return reply(200, { data: over.icons
@@ -859,6 +859,57 @@ describe('the code that comes with a sign-in link', () => {
     browser.take(await post('/sign-in/magic-link', { email: 'ana@acme.com', returnTo: '/e/abc' }))
     const body = await (await post('/sign-in/email-code', { code: '123456' })).json()
     expect(body).toMatchObject({ status: 'signed_in', returnTo: '/e/abc' })
+  })
+
+  const stepCookies = (res: Response) => res.headers.getSetCookie().filter((c) => c.startsWith('cauthy_session_step='))
+
+  it('asks for the second step after the code, and keeps where the person was going and the long session', async () => {
+    const { post, asked, auth, browser } = setup({ pages, mfa: true })
+    browser.take(await post('/sign-in/magic-link', { email: 'ana@acme.com', returnTo: '/e/abc', remember: true }))
+    const first = await post('/sign-in/email-code', { code: '123456' })
+    const body = await first.text()
+    expect(first.status).toBe(200)
+    expect(JSON.parse(body)).toEqual({ status: 'mfa_required', next: 'mfa' })
+    expect(body + first.headers.getSetCookie().join()).not.toContain('mfa-secret-token')
+    // The second step's cookie takes the place of the code's: one, and no session.
+    expect(stepCookies(first)).toHaveLength(1)
+    expect(first.headers.getSetCookie()).toHaveLength(1)
+    browser.take(first)
+    // The code's step is over.
+    expect((await (await post('/sign-in/email-code', { code: '123456' })).json()).error.code).toBe('step_expired')
+    const done = await post('/sign-in/mfa', { code: '123456' })
+    expect(await done.json()).toMatchObject({ status: 'signed_in', returnTo: '/e/abc', next: 'done' })
+    expect(asked.find((a) => a.path === '/v1/auth/mfa/challenge')!.headers.get('x-cauthy-remember')).toBe('1')
+    browser.take(done)
+    expect((await auth.getSession(browser.request('/')))?.user.email).toBe('ana@acme.com')
+    expect([...browser.jar.keys()].some((k) => k.endsWith('_step'))).toBe(false)
+  })
+
+  it('says after a push too where the person was going, never an outside address', async () => {
+    const { post, browser } = setup({ pages, mfa: true, pushApproved: true })
+    browser.take(await post('/sign-in/magic-link', { email: 'ana@acme.com', returnTo: 'https://evil.example.com' }))
+    browser.take(await post('/sign-in/email-code', { code: '123456' }))
+    expect(await (await post('/sign-in/mfa/push/finish', {})).json()).toMatchObject({ status: 'signed_in', returnTo: '/' })
+  })
+
+  it('says when the second step after the code went by email', async () => {
+    const { post, browser } = setup({ pages, mfaByEmail: true })
+    browser.take(await post('/sign-in/magic-link', { email: 'ana@acme.com' }))
+    expect(await (await post('/sign-in/email-code', { code: '123456' })).json()).toEqual({ status: 'mfa_required', method: 'email', next: 'mfa' })
+  })
+
+  it('asks for the second step after the link, which the page itself knows where to go after', async () => {
+    const { post, asked, browser } = setup({ pages, mfa: true })
+    // The link opened in the browser that asked for it: the code's step is there still.
+    browser.take(await post('/sign-in/magic-link', { email: 'ana@acme.com', returnTo: '/e/abc', remember: true }))
+    const first = await post('/sign-in/magic-link/verify', { token: 'link-token', remember: true })
+    expect(await first.json()).toEqual({ status: 'mfa_required', next: 'mfa' })
+    expect(stepCookies(first)).toHaveLength(1)
+    browser.take(first)
+    const done = await (await post('/sign-in/mfa', { code: '123456' })).json()
+    expect(done.status).toBe('signed_in')
+    expect(done).not.toHaveProperty('returnTo')
+    expect(asked.find((a) => a.path === '/v1/auth/mfa/challenge')!.headers.get('x-cauthy-remember')).toBe('1')
   })
 
   it('is not taken from a browser that asked for no link', async () => {
