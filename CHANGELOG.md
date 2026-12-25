@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1
+
+### Security
+
+- **A person with a second step is asked for it after a mailed link or its code too.** Cauthy now answers `mfa_required` there, as it does to a password; earlier versions of this package answer `unavailable` (502) to it, and the person cannot get in by mail. Upgrade before Cauthy starts answering so. Screens made with `@cauthyhq/react` need 1.1.2.
+
 ## 1.5.0
 
 ### Added
