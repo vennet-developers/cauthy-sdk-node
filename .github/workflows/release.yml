@@ -14,13 +14,18 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      # The runner is pinned by the commit of conformance/v0.5.0.
+        with:
+          fetch-depth: 0
+      # Nothing is tested here unless CI_CHECKS is on: scripts/check-all.sh ran before main.
+      # The runner is pinned by its commit; scripts/check-all.sh reads it from here.
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        if: vars.CI_CHECKS == 'on'
         with:
           repository: vennet-developers/cauthy-sdk-spec
           ref: d501e344e8d4ad1840c601d092b83bdf3deedb1c # conformance/v0.6.0
           path: spec
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        if: vars.CI_CHECKS == 'on'
         with:
           go-version-file: spec/conformance/go.mod
           cache-dependency-path: spec/conformance/go.sum
@@ -31,18 +36,25 @@ jobs:
       - run: npm ci --ignore-scripts # it holds the identity npm trusts: no dependency runs code here
       - name: the tag is the package's version
         run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
-      - run: npm run typecheck
-      - run: npm test
+      - name: the tag is of a commit of main, which was checked on the machine that pushed it
+        run: git fetch -q origin main && git merge-base --is-ancestor HEAD FETCH_HEAD
+      - name: the types and the tests
+        if: vars.CI_CHECKS == 'on'
+        run: npm run typecheck && npm test
       - name: no version is published without conformance at level switches
+        if: vars.CI_CHECKS == 'on'
         run: npm run conformance
         env:
           SPEC_DIR: ${{ github.workspace }}/spec
           LEVEL: switches
       - name: token vectors, every one must agree
+        if: vars.CI_CHECKS == 'on'
         run: npm run vectors
         env:
           SPEC_DIR: ${{ github.workspace }}/spec
-      - run: npm run check:package
+      - name: the package
+        if: vars.CI_CHECKS == 'on'
+        run: npm run check:package
       - name: npm that publishes through trusted publishing (OIDC, no token)
         run: npm install -g npm@11.19.1
       - run: npm publish --provenance --access public

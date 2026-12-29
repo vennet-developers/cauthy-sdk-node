@@ -24,6 +24,8 @@ for v in 20 22 24; do
 done
 
 on 22 npm ci --no-audit --no-fund
+echo "known vulnerabilities, from high up"
+on 22 npm audit --audit-level=high
 for v in 20 22 24; do
   echo "Node $v"
   on "$v" npm run typecheck
