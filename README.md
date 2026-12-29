@@ -145,7 +145,7 @@ import { createTokenVerifier } from '@cauthyhq/node'
 const verify = createTokenVerifier({ issuer: 'https://id.example.com', audience: 'cauthy', tenantId: '<the workspace id>' })
 ```
 
-`createTokenVerifier` checks its configuration when it is built (startup); `verifyToken(request, options)` does the same on each call, as a rejected promise. Both follow the spec's [`verification/rules.md`](https://github.com/vennet-developers/cauthy-sdk-spec/blob/main/verification/rules.md); every vector of the spec passes in CI. The error carries a `reason` from the spec's closed list (`expired`, `wrong_audience`, `system_token`, …). If Cauthy's keys cannot be fetched you get `CauthyUnavailableError` (answer 503), which says nothing about the token.
+`createTokenVerifier` checks its configuration when it is built (startup); `verifyToken(request, options)` does the same on each call, as a rejected promise. Both follow the spec's [`verification/rules.md`](https://github.com/vennet-developers/cauthy-sdk-spec/blob/main/verification/rules.md); every vector of the spec passes before every push (`scripts/check-all.sh`). The error carries a `reason` from the spec's closed list (`expired`, `wrong_audience`, `system_token`, …). If Cauthy's keys cannot be fetched you get `CauthyUnavailableError` (answer 503), which says nothing about the token.
 
 - **The audience and the workspace are required.** Without them a token issued for another application or workspace would be accepted.
 - A system's own token (`sys` claim, whatever its value) and a guest's token (`anon: true`) are refused where a person is expected. Pass `allowSystem` or `allowAnonymous` for an endpoint that takes them.

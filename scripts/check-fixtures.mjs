@@ -31,6 +31,9 @@ const LENGTHS = [...new Set(WORDS.map(([n]) => n))]
 const HASHES = new Set(WORDS.map(([, x]) => x))
 const ALLOWED = /vennet[- ]developers|cauthy\.docs\.vennet\.dev/g
 const SKIP = new Set(['node_modules', '.git', 'dist', '.conformance'])
+// This machine's own agent settings: git ignores them everywhere. A folder that is
+// named, such as an unpacked package, has no excuse to carry them.
+if (!process.argv[2]) SKIP.add('settings.local.json')
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(process.argv[2] ?? join(here, '..'))

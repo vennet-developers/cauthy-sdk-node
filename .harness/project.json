@@ -2,7 +2,7 @@
   "gate": "block",
   "parts": {
     "web": {
-      "run": "npm run typecheck && npm test && npm run check:fixtures",
+      "run": "sh scripts/check-all.sh",
       "paths": [
         "*"
       ]
