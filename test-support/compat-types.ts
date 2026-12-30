@@ -4,8 +4,8 @@
 // checks this file; compat.test.ts checks that its lists are complete.
 //
 // The imports below are the type-only exports of cauthy-auth 0.42, entry by
-// entry (values are checked at runtime in compat.test.ts), less the names 1.3
-// dropped, which compat.test.ts lists in GONE.
+// entry (values are checked at runtime in compat.test.ts), less contract mode,
+// which 1.3 dropped. They are read from 0.44, which exports the same.
 import type * as Entry_root from '../src/index'
 import type * as Entry_fastify from '../src/fastify'
 import type * as Entry_hono from '../src/hono'
@@ -134,14 +134,15 @@ import type { CssThemeOptions as OurCss, PushThemeOptions as OurPush, StackmythT
 import type { CauthyOptions as OurOptions } from '../src/types'
 import type { VerifyTokenOptions as OurVerify } from '../src/verify'
 
-// Less the options 1.3 dropped.
-export const options = (o: Omit<TheirOptions, 'contract' | 'keys' | 'rootKey' | 'rootKeyPrevious'>): OurOptions => o
+export const options = (o: TheirOptions): OurOptions => o
 export const system = (o: TheirSystem): OurSystem => o
 export const mcp = (o: TheirMcp): OurMcp => o
 // `auth` is left out: a 0.42 Cauthy is never mixed with our plugin (both come
 // from the same import), and ours no longer has `pact`.
 export const fastify = (o: Omit<TheirFastify, 'auth'>): Omit<OurFastify, 'auth'> => o
-export const verify = (o: TheirVerify): OurVerify => o
+// `issuer` as 0.42 had it: 0.43 also took a list there, which ours takes in
+// `issuers`.
+export const verify = (o: Omit<TheirVerify, 'issuer'> & { issuer?: string }): OurVerify => o
 export const connect = (o: TheirConnect): OurConnect => o
 export const push = (o: TheirPush): OurPush => o
 export const css = (o: TheirCss): OurCss => o
