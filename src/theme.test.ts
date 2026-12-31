@@ -256,6 +256,20 @@ describe('reading the theme out of long or odd stylesheets', () => {
     expect(Date.now() - started).toBeLessThan(500)
   })
 
+  it('keeps quick on a long run of spaces inside a value, after a name or before !important', () => {
+    const run = ' '.repeat(50_000)
+    const css = `:root { --sm-color-accent: #123456${run}!important; --sm-color-text:${run}#111${run}; --other: a${run}b; --odd${run}x }`
+    const started = Date.now()
+    const { tokens } = tokensFromStackmyth(css)
+    expect(tokens['--sm-color-accent']).toBe('#123456')
+    expect(tokens['--sm-color-text']).toBe('#111')
+    expect(Date.now() - started).toBeLessThan(500)
+  })
+
+  it('reads a property left blank as blank, and none where nothing follows the colon', () => {
+    expect(cssVariables(':root { --blank: ; --none:; --plain: 1px }')).toEqual(['--blank', '--plain'])
+  })
+
   it('takes a list of root selectors, and not a component inside them', () => {
     expect(tokensFromStackmyth(':root, html { --sm-color-text: #111; }').tokens['--sm-color-text']).toBe('#111')
     expect(tokensFromStackmyth('.card { --sm-color-text: #111; }').tokens['--sm-color-text']).toBeUndefined()

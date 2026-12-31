@@ -42,7 +42,7 @@ export interface CauthyOptions {
    * protocol level strict asks. `warn` lets it through and says so once per
    * process: for the one deploy that moves an application whose browser still
    * runs cauthy-auth 0.42, which does not send the header. Remove it once the
-   * browser runs cauthy-auth 0.43 or @cauthyhq/js.
+   * browser runs cauthy-auth 0.44 or @cauthyhq/js.
    */
   requestHeader?: 'required' | 'warn'
   /**

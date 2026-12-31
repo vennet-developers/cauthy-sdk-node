@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.2
+
+### Fixed
+
+- A very long run of spaces in a stylesheet read by `themeFromCss` and its siblings or in a `CAUTHY_KEY`, or of slashes in `basePath`, no longer keeps the process busy for seconds. All three come from the application itself, never from a visitor.
+- The README and the warning of `requestHeader: 'warn'` send whoever still uses `cauthy-auth` in the browser to 0.44: 0.43 has an open redirect.
+
 ## 1.5.1
 
 ### Security

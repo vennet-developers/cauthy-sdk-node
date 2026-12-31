@@ -164,12 +164,12 @@ const verify = createTokenVerifier({ issuer: 'https://id.example.com', audience:
 | `cauthy-auth/express`, `/fastify`, `/hono`, `/next`, `/mcp`, `/theme` | `@cauthyhq/node/express`, … (same names) |
 | `cauthy-auth/react`, `/styles.css` | `@cauthyhq/react`, `@cauthyhq/react/styles.css` |
 | `cauthy-auth/client` | `@cauthyhq/js` |
-| `cauthy-auth/vue`, `/svelte` | No 1.0 wrapper yet: keep `cauthy-auth` 0.43 in the browser (security fixes until 2027-02-06) |
+| `cauthy-auth/vue`, `/svelte` | No 1.0 wrapper yet: keep `cauthy-auth` 0.44 in the browser (security fixes until 2027-02-06) |
 | `npx cauthy-auth …` | The `cauthy` CLI: `npx @cauthyhq/cli …` |
 
 Everything that behaves differently from 0.42:
 
-1. **Every `POST` but `/logout` needs `X-Cauthy-Request: 1`** (`403 csrf_required` otherwise). `cauthy-auth` 0.43's browser client sends it; 0.42's does not. Upgrade the browser package in the same deploy, or pass `requestHeader: 'warn'` for that one deploy. `'warn'` is a migration aid and leaves in 2.0.
+1. **Every `POST` but `/logout` needs `X-Cauthy-Request: 1`** (`403 csrf_required` otherwise). `cauthy-auth`'s browser client sends it since 0.43 (use 0.44: 0.43 has an open redirect); 0.42's does not. Upgrade the browser package in the same deploy, or pass `requestHeader: 'warn'` for that one deploy. `'warn'` is a migration aid and leaves in 2.0.
 2. **Answers carry `Cauthy-Protocol: 1`, `Cache-Control: no-store`, and sign-in answers a `next` step** (`done`, `mfa`, `verify_email`, `code`, `passkey`, `one_tap`, `redirect`). Additions only.
 3. **`verifyToken` needs an audience and a workspace** (`audience`/`CAUTHY_AUDIENCE`, `tenantId`/`CAUTHY_TENANT_ID`): 0.42 skipped those checks when they were not set. With an instance, use `auth.verifyToken`, which takes the issuer and the workspace from it.
 4. **`verifyToken` refuses system and guest tokens** (`allowSystem`, `allowAnonymous`), a `roles` claim that is not an array of strings (or null), and anything the spec's shape rules refuse (see above). Its `leeway` is 30 seconds, where 0.42 allowed none. It is async: a bad configuration is a rejected promise.

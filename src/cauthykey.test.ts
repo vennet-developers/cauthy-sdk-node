@@ -33,6 +33,14 @@ describe('CAUTHY_KEY parsing (vectors)', () => {
   }
 })
 
+describe('CAUTHY_KEY pasted with something odd', () => {
+  it('refuses a long run of spaces inside it at once', () => {
+    const started = Date.now()
+    expect(() => parseKey(`cauthy1${'\t'.repeat(50_000)}x`)).toThrow(CauthyKeyError)
+    expect(Date.now() - started).toBeLessThan(500)
+  })
+})
+
 describe('CAUTHY_KEY issuers', () => {
   it('takes origins only, http only on loopback, never an IPv4-mapped address', () => {
     for (const ok of ['https://id.test', 'https://id.test:8443', 'http://localhost:4000', 'http://127.0.0.1:4000', 'http://[::1]:4000', 'https://[2001:db8::1]']) {

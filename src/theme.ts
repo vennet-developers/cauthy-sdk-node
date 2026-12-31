@@ -132,6 +132,11 @@ function withoutComments(css: string): string {
   }
 }
 
+function withoutImportant(value: string): string {
+  const mark = '!important'
+  return value.endsWith(mark) ? value.slice(0, -mark.length).trimEnd() : value
+}
+
 function declarations(css: string): Declaration[] {
   const text = withoutComments(css)
   const out: Declaration[] = []
@@ -140,8 +145,13 @@ function declarations(css: string): Declaration[] {
   let quote = ''
   let depth = 0 // parentheses, so a `;` inside url(…) does not end anything
   const flush = () => {
-    const m = /^\s*(--[\w-]+)\s*:\s*([\s\S]+?)\s*$/.exec(chunk)
-    if (m) out.push({ name: m[1], value: m[2].replace(/\s+/g, ' ').replace(/\s*!important$/, ''), within: [...within] })
+    // Trimmed apart: one expression for the name, the value and the spaces
+    // around them backtracks over a long run of spaces.
+    const text = chunk.trimStart()
+    const name = /^--[\w-]+/.exec(text)?.[0]
+    const rest = name ? text.slice(name.length).trimStart() : ''
+    // A property left blank (`--a: ;`) is there, with nothing to say.
+    if (name && rest.startsWith(':') && rest.length > 1) out.push({ name, value: withoutImportant(rest.slice(1).trim().replace(/\s+/g, ' ')), within: [...within] })
     chunk = ''
   }
   for (const ch of text) {

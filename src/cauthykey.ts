@@ -76,9 +76,19 @@ const fail = (reason: CauthyKeyReason, message: string): never => {
 
 const NOT_A_KEY = 'not a Cauthy key (copy it again from the dashboard)'
 
+/** Without the spaces, tabs and line ends around it. A loop: `/[ \t\r\n]+$/` backtracks over a long run of them. */
+function trimmed(text: string): string {
+  const blank = ' \t\r\n'
+  let start = 0
+  let end = text.length
+  while (start < end && blank.includes(text[start])) start++
+  while (end > start && blank.includes(text[end - 1])) end--
+  return text.slice(start, end)
+}
+
 /** Reads a CAUTHY_KEY; throws CauthyKeyError with the reason, never the value. */
 export function parseKey(text: string): CauthyKey {
-  const s = text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '')
+  const s = trimmed(text)
   if (s === '' || s.length > MAX_LEN || !printableAscii(s)) fail('key_format', NOT_A_KEY)
   const head = s.split('.', 1)[0]
   if (head !== KEY_PREFIX) {

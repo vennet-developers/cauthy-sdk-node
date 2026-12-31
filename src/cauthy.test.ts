@@ -402,3 +402,14 @@ describe('the code exchange', () => {
     expect((await auth.getSession(browser.request('/')))?.user.id).toBe('u1')
   })
 })
+
+describe('basePath', () => {
+  it('takes slashes around it or none, and keeps quick on a long run of them', () => {
+    for (const basePath of ['/auth', 'auth', '//auth//']) {
+      expect(setup({ basePath }).auth.urls.signIn(), basePath).toMatch(/^\/auth\//)
+    }
+    const started = performance.now()
+    setup({ basePath: `a${'/'.repeat(50_000)}b` })
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+})

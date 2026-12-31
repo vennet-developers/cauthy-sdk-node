@@ -329,7 +329,7 @@ export function createCauthy(given: CauthyOptions = {}): Cauthy {
     throw new CauthyConfigError('baseURL (CAUTHY_BASE_URL) must be the application\'s public origin, e.g. https://app.example.com')
   }
 
-  const basePath = '/' + (given.basePath ?? '/api/auth').replace(/^\/+|\/+$/g, '')
+  const basePath = '/' + withoutTrailingSlashes(given.basePath ?? '/api/auth').replace(/^\/+/, '')
   const requestHeader = given.requestHeader ?? 'required'
   if (requestHeader !== 'required' && requestHeader !== 'warn') throw new CauthyConfigError("requestHeader must be 'required' or 'warn'")
   const afterSignIn = localPath(given.afterSignIn, '/')
@@ -886,7 +886,7 @@ export function createCauthy(given: CauthyOptions = {}): Cauthy {
       if (!toldOfHeader) {
         toldOfHeader = true
         console.warn(`@cauthyhq/node: POST ${basePath}${route} arrived without X-Cauthy-Request: 1 and was let through (requestHeader: 'warn'). ` +
-          'Update the browser to cauthy-auth 0.43 or @cauthyhq/js, then remove requestHeader.')
+          'Update the browser to cauthy-auth 0.44 or @cauthyhq/js, then remove requestHeader.')
       }
       return null
     }
